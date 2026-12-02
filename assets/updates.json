@@ -1,5 +1,13 @@
 [
   {
+    "title": "New research projects on GitHub",
+    "date": "Dec 2026",
+    "description": "Added several new projects to my GitHub. Some investigate the bottlenecks in RAG systems, such as whether the LLM judge that decides when to stop retrieving holds back a multi-hop QA loop. Others test whether small open-weight models can find the decisive step in an agent trajectory: the step where a failed run went wrong.",
+    "link": "https://github.com/shoimya?tab=repositories",
+    "linkText": "See my GitHub"
+  },
+
+  {
     "title": "Started my Master's at UMD",
     "date": "Aug 2026",
     "description": "Began the MS in Computer Science at the University of Maryland, College Park, focusing on NLP and information retrieval.",
