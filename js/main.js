@@ -1,3 +1,15 @@
+// ---- Projects page settings: change these to change what the page lists ----
+const GITHUB_SETTINGS = {
+    username: 'shoimya',
+    // How many repositories the Projects page shows
+    projectCount: 5,
+    // 'created' shows your newest repositories first;
+    // 'pushed' shows the ones you committed to most recently first
+    sortBy: 'created',
+    // Repositories never listed (forks are always left out too)
+    hiddenRepos: ['shoimya.github.io', 'OLD-shoimya.github.io', 'Shoimya']
+};
+
 document.addEventListener('DOMContentLoaded', function() {
     // Set current year in footer
     document.getElementById('current-year').textContent = new Date().getFullYear();
@@ -99,7 +111,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Updates functionality
     loadUpdates();
-    
+
+    // YouTube videos functionality
+    loadVideos();
+
     // Initialize the page by activating the first navigation link
     navLinks[0].click();
 });
@@ -193,6 +208,52 @@ async function loadUpdates() {
     }
 }
 
+// YouTube videos functionality
+async function loadVideos() {
+    const videosGrid = document.getElementById('videos-grid');
+
+    try {
+        const response = await fetch('./assets/youtube.json');
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        const videos = await response.json();
+
+        videos.forEach(video => {
+            const videoCard = document.createElement('a');
+            videoCard.className = 'video-card';
+            videoCard.href = video.link;
+            videoCard.target = '_blank';
+            videoCard.rel = 'noopener';
+
+            // "2026-09-01" -> "Sep 1, 2026", read as UTC so the day never shifts
+            const publishedDate = new Date(`${video.published}T00:00:00Z`).toLocaleDateString('en-US', {
+                month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'
+            });
+
+            videoCard.innerHTML = `
+                <div class="video-thumb">
+                    <img src="https://i.ytimg.com/vi/${video.id}/hqdefault.jpg" alt="" loading="lazy">
+                    <span class="video-play" aria-hidden="true"><i class="fas fa-play"></i></span>
+                </div>
+                <div class="video-info">
+                    <h3 class="video-title"></h3>
+                    <span class="video-date">${publishedDate}</span>
+                </div>
+            `;
+            // Titles come from YouTube, so set them as text rather than HTML
+            videoCard.querySelector('.video-title').textContent = video.title;
+
+            videosGrid.appendChild(videoCard);
+        });
+        console.log(`Loaded ${videos.length} videos successfully`);
+    } catch (error) {
+        console.error('Error loading videos:', error);
+        // Leave the "See all my videos" link as the way to the channel
+        videosGrid.remove();
+    }
+}
+
 // Papers functionality
 async function loadPapers() {
     const papersList = document.getElementById('papers-list');
@@ -248,45 +309,69 @@ async function initializeProjectsFunctionality() {
     await loadProjects();
 }
 
+// Lists the newest repositories straight from GitHub, using GITHUB_SETTINGS at the top of this file
 async function loadProjects() {
+    const projectsList = document.getElementById('projects-list');
+    const { username, projectCount, sortBy, hiddenRepos } = GITHUB_SETTINGS;
+    const hidden = hiddenRepos.map(name => name.toLowerCase());
+
     try {
-        const response = await fetch('./assets/projects.json');
+        // Ask for up to 100 so there are enough left after forks and hidden repos are taken out
+        const response = await fetch(
+            `https://api.github.com/users/${username}/repos?sort=${sortBy}&direction=desc&per_page=100`
+        );
         if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`);
         }
-        const projects = await response.json();
-        const projectsList = document.getElementById('projects-list');
-        
-        projects.forEach(project => {
-            const projectElement = document.createElement('div');
+        const repos = (await response.json())
+            .filter(repo => !repo.fork && !hidden.includes(repo.name.toLowerCase()))
+            .slice(0, projectCount);
+
+        repos.forEach(repo => {
+            const projectElement = document.createElement('a');
             projectElement.className = 'project-item';
-            projectElement.dataset.link = project.link;
-            
+            projectElement.href = repo.html_url;
+            projectElement.target = '_blank';
+            projectElement.rel = 'noopener';
+
+            // "Is-the-Judge-the-Bottleneck" -> "Is the Judge the Bottleneck"
+            const displayName = repo.name.replace(/[-_]+/g, ' ').trim();
+            const dateLabel = sortBy === 'pushed'
+                ? `Updated ${formatMonthYear(repo.pushed_at)}`
+                : `Started ${formatMonthYear(repo.created_at)}`;
+            const metaParts = [repo.language, dateLabel].filter(Boolean);
+
             projectElement.innerHTML = `
                 <div class="project-icon">
-                    <i class="fas fa-cog"></i>
+                    <i class="fab fa-github"></i>
                 </div>
                 <div class="project-info">
-                    <h3>${project.name}</h3>
-                    <p>${project.description}</p>
+                    <h3></h3>
+                    <p class="project-description"></p>
+                    <div class="project-meta"></div>
                 </div>
             `;
-            
-            // Add click functionality if link exists
-            if (project.link && project.link.trim() !== '') {
-                projectElement.style.cursor = 'pointer';
-                projectElement.addEventListener('click', function() {
-                    window.open(project.link, '_blank');
-                });
+            // Names and descriptions come from GitHub, so set them as text rather than HTML
+            projectElement.querySelector('h3').textContent = displayName;
+            projectElement.querySelector('.project-meta').textContent = metaParts.join(' · ');
+            const descriptionElement = projectElement.querySelector('.project-description');
+            if (repo.description && repo.description.trim() !== '') {
+                descriptionElement.textContent = repo.description;
+            } else {
+                descriptionElement.remove();
             }
-            
+
             projectsList.appendChild(projectElement);
         });
-        console.log(`Loaded ${projects.length} projects successfully`);
+        console.log(`Loaded ${repos.length} projects from GitHub successfully`);
     } catch (error) {
         console.error('Error loading projects:', error);
-        // Fallback: show a message that projects couldn't be loaded
-        const projectsList = document.getElementById('projects-list');
-        projectsList.innerHTML = '<p>Projects are being loaded. Please refresh the page if this persists.</p>';
+        // Most likely GitHub's limit of 60 requests an hour per visitor; the link below still works
+        projectsList.innerHTML = '<p class="projects-error">My projects couldn\'t be loaded from GitHub just now. You can see them all on my GitHub profile below.</p>';
     }
+}
+
+// "2026-10-28T14:03:00Z" -> "Oct 2026"
+function formatMonthYear(isoDate) {
+    return new Date(isoDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
